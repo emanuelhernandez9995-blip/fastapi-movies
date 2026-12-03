@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cartelera · Cliente de la API FastAPI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef1f6; --panel:#ffffff; --ink:#18212f; --muted:#5d6a7e; --line:#d5dbe6;
+  --accent:#b3263e; --accent-ink:#ffffff; --ok:#1d7a4d; --warn:#9a5b00; --err:#b3263e;
+  --font-head:"Bricolage Grotesque",system-ui,sans-serif;
+  --font-body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#141a24; --panel:#1d2532; --ink:#e8edf5; --muted:#9aa7bb; --line:#33405a;
+         --accent:#e0566c; --accent-ink:#1a0a0e; --ok:#5ccf98; --warn:#e6b45c; --err:#ff8a9b; }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--font-body);min-height:100vh}
+h1,h2,h3{font-family:var(--font-head);margin:0;letter-spacing:-.01em}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.hidden{display:none!important}
+
+header.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;
+  padding:14px 24px;background:var(--panel);border-bottom:1px solid var(--line)}
+header.top h1{font-size:1.4rem;font-weight:800}
+.api-box{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.api-box label{font-size:.85rem;color:var(--muted)}
+.api-box input{width:min(320px,70vw)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--muted);display:inline-block}
+.dot.on{background:var(--ok)} .dot.off{background:var(--err)}
+
+input,select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%}
+label.f{display:block;font-size:.85rem;color:var(--muted);margin:12px 0 4px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:9px 16px;cursor:pointer;font-weight:600}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--err);border-color:var(--err)}
+.btn.small{padding:5px 11px;font-size:.88rem}
+.btn:disabled{opacity:.55;cursor:wait}
+
+main{max-width:1100px;margin:0 auto;padding:24px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px}
+
+/* Login */
+#login{max-width:420px;margin:6vh auto 0}
+#login h2{font-size:1.8rem;margin-bottom:4px}
+#login p.hint{color:var(--muted);margin:0 0 8px}
+
+/* App */
+.layout{display:grid;grid-template-columns:340px 1fr;gap:20px;align-items:start}
+@media (max-width:860px){.layout{grid-template-columns:1fr}}
+.row{display:flex;gap:10px}
+.row>*{flex:1}
+.actions{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:14px}
+.toolbar .find{display:flex;gap:8px}
+.toolbar .find input{width:110px}
+
+/* Boleto: cada pelicula es un boleto con borde perforado */
+.tickets{display:grid;gap:12px;list-style:none;margin:0;padding:0}
+.ticket{display:grid;grid-template-columns:1fr auto;background:var(--panel);border:1px solid var(--line);
+  border-radius:10px;position:relative;overflow:hidden}
+.ticket .main-info{padding:14px 18px}
+.ticket .stub{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  padding:14px 20px;border-left:2px dashed var(--line);min-width:96px}
+.ticket .stub .score{font-family:var(--font-head);font-size:1.9rem;font-weight:800;color:var(--accent);line-height:1}
+.ticket .stub small{color:var(--muted)}
+.ticket h3{font-size:1.15rem}
+.ticket .meta{color:var(--muted);font-size:.88rem;margin:2px 0 6px}
+.ticket p{margin:0 0 10px;font-size:.95rem}
+.ticket .btns{display:flex;gap:8px}
+.empty{text-align:center;color:var(--muted);padding:36px 12px;border:2px dashed var(--line);border-radius:12px}
+
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:92vw;padding:11px 18px;
+  border-radius:8px;background:var(--ink);color:var(--bg);font-weight:600;box-shadow:0 6px 24px #0004;z-index:9}
+#toast.err{background:var(--err);color:#fff}
+.errors{color:var(--err);font-size:.9rem;margin-top:10px;white-space:pre-line}
+@media (prefers-reduced-motion:no-preference){ .btn{transition:border-color .15s} }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1>Cartelera</h1>
+  <div class="api-box">
+    <span class="dot" id="dot" title="Estado de la API"></span>
+    <label for="apiUrl">URL de la API</label>
+    <input id="apiUrl" type="url" placeholder="https://tu-api.onrender.com" spellcheck="false">
+    <button class="btn small" id="btnSaveUrl" type="button">Guardar</button>
+    <button class="btn small hidden" id="btnLogout" type="button">Cerrar sesión</button>
+  </div>
+</header>
+
+<main>
+  <!-- LOGIN -->
+  <section id="login" class="panel">
+    <h2>Iniciar sesión</h2>
+    <p class="hint">Se pedirá un token JWT a <code>POST /login</code>.</p>
+    <form id="loginForm">
+      <label class="f" for="email">Correo</label>
+      <input id="email" type="email" required autocomplete="username" value="">
+      <label class="f" for="password">Contraseña</label>
+      <input id="password" type="password" required autocomplete="current-password" value="">
+      <div class="actions"><button class="btn primary" id="btnLogin" type="submit">Entrar</button></div>
+      <div class="errors" id="loginError" role="alert"></div>
+    </form>
+  </section>
+
+  <!-- APP CRUD -->
+  <section id="app" class="layout hidden">
+    <div class="panel">
+      <h2 id="formTitle">Nueva película</h2>
+      <form id="movieForm">
+        <input type="hidden" id="movieId">
+        <label class="f" for="newId">ID (1 a 100; vacío = automático al crear)</label>
+        <input id="newId" type="number" min="1" max="100" placeholder="Automático si lo dejas vacío">
+        <label class="f" for="title">Título (5 a 60 caracteres)</label>
+        <input id="title" required minlength="5" maxlength="60">
+        <label class="f" for="overview">Descripción (15 a 60 caracteres)</label>
+        <input id="overview" required minlength="15" maxlength="60">
+        <div class="row">
+          <div><label class="f" for="year">Año</label>
+            <input id="year" type="number" required min="1888" max="2100" value="2024"></div>
+          <div><label class="f" for="rating">Calificación (1 a 10)</label>
+            <input id="rating" type="number" required min="1" max="10" step="0.1" value="8"></div>
+        </div>
+        <label class="f" for="category">Categoría (3 a 30 caracteres)</label>
+        <input id="category" required minlength="3" maxlength="30">
+        <div class="actions">
+          <button class="btn primary" id="btnSave" type="submit">Guardar película</button>
+          <button class="btn hidden" id="btnCancel" type="button">Cancelar edición</button>
+        </div>
+        <div class="errors" id="formError" role="alert"></div>
+      </form>
+    </div>
+
+    <div>
+      <div class="toolbar">
+        <h2>Películas</h2>
+        <div class="find">
+          <input id="findId" type="number" min="1" max="100" placeholder="ID" aria-label="Buscar por ID">
+          <button class="btn small" id="btnFind" type="button">Buscar por ID</button>
+          <button class="btn small" id="btnAll" type="button">Ver todas</button>
+        </div>
+      </div>
+      <ul class="tickets" id="list"></ul>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="hidden" role="status"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const state = { api: "", token: "" };
+
+/* ---------- Almacenamiento (puede fallar: siempre con try/catch) ---------- */
+const store = {
+  get(k){ try { return localStorage.getItem(k) || ""; } catch { return ""; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch {} },
+  del(k){ try { localStorage.removeItem(k); } catch {} }
+};
+
+/* ---------- Utilidades ---------- */
+function toast(msg, isErr=false){
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = isErr ? "err" : "";
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.add("hidden"), 3500);
+}
+
+// Convierte la respuesta de error de FastAPI (422, 403, 404...) en texto legible
+function describeError(data, status){
+  if (data && Array.isArray(data.detail)) {
+    return data.detail.map(d => `${(d.loc||[]).slice(1).join(".")}: ${d.msg}`).join("\n");
+  }
+  if (data && typeof data.detail === "string") return data.detail;
+  if (data && data.message) return data.message;
+  return `Error ${status}`;
+}
+
+// Funcion unica para hablar con la API: agrega el header Authorization con el JWT
+async function request(path, { method="GET", body } = {}){
+  const headers = { "Accept": "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (state.token) headers["Authorization"] = "Bearer " + state.token;
+
+  let res;
+  try {
+    res = await fetch(state.api + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  } catch {
+    setDot(false);
+    throw new Error("No se pudo conectar con la API. Revisa la URL, que el servidor esté activo y el CORS.");
+  }
+  setDot(true);
+  let data = null;
+  try { data = await res.json(); } catch {}
+  if (res.status === 401 || res.status === 403) {
+    if (state.token) { logout(); }
+    throw new Error(describeError(data, res.status) + " (sesión cerrada)");
+  }
+  if (!res.ok) throw new Error(describeError(data, res.status));
+  return data;
+}
+
+function setDot(on){ $("dot").className = "dot " + (on ? "on" : "off"); }
+
+/* ---------- URL de la API ---------- */
+function cleanUrl(u){ return u.trim().replace(/\/+$/, ""); }
+function saveUrl(){
+  const u = cleanUrl($("apiUrl").value);
+  if (!/^https?:\/\//.test(u)) { toast("La URL debe empezar con http:// o https://", true); return false; }
+  state.api = u; store.set("api_url", u); $("apiUrl").value = u;
+  toast("URL guardada"); return true;
+}
+
+/* ---------- Sesion ---------- */
+function showApp(){
+  $("login").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  $("btnLogout").classList.remove("hidden");
+  loadMovies();
+}
+function logout(){
+  state.token = ""; store.del("jwt");
+  $("app").classList.add("hidden");
+  $("login").classList.remove("hidden");
+  $("btnLogout").classList.add("hidden");
+}
+
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("loginError").textContent = "";
+  if (!state.api && !saveUrl()) return;
+  const btn = $("btnLogin"); btn.disabled = true;
+  try {
+    state.token = "";
+    const token = await request("/login", { method:"POST",
+      body: { email: $("email").value.trim(), password: $("password").value } });
+    // Tu API devuelve null (200) cuando las credenciales no coinciden
+    if (!token || typeof token !== "string") throw new Error("Correo o contraseña incorrectos.");
+    state.token = token; store.set("jwt", token);
+    toast("Sesión iniciada");
+    showApp();
+  } catch (err) {
+    $("loginError").textContent = err.message;
+  } finally { btn.disabled = false; }
+});
+$("btnLogout").addEventListener("click", () => { logout(); toast("Sesión cerrada"); });
+$("btnSaveUrl").addEventListener("click", saveUrl);
+
+/* ---------- Listado ---------- */
+function renderMovies(movies){
+  const ul = $("list"); ul.textContent = "";
+  if (!movies.length) {
+    const li = document.createElement("li"); li.className = "empty";
+    li.textContent = "No hay películas. Agrega la primera con el formulario.";
+    ul.appendChild(li); return;
+  }
+  movies.sort((a,b) => a.id - b.id).forEach(m => {
+    const li = document.createElement("li"); li.className = "ticket";
+
+    const info = document.createElement("div"); info.className = "main-info";
+    const h = document.createElement("h3"); h.textContent = m.title;
+    const meta = document.createElement("div"); meta.className = "meta";
+    meta.textContent = `ID ${m.id} · ${m.year} · ${m.category}`;
+    const p = document.createElement("p"); p.textContent = m.overview;
+    const btns = document.createElement("div"); btns.className = "btns";
+    const bEdit = document.createElement("button"); bEdit.className = "btn small"; bEdit.textContent = "Editar";
+    bEdit.onclick = () => startEdit(m);
+    const bDel = document.createElement("button"); bDel.className = "btn small danger"; bDel.textContent = "Eliminar";
+    bDel.onclick = () => removeMovie(m);
+    btns.append(bEdit, bDel);
+    info.append(h, meta, p, btns);
+
+    const stub = document.createElement("div"); stub.className = "stub";
+    const score = document.createElement("span"); score.className = "score"; score.textContent = m.rating;
+    const sm = document.createElement("small"); sm.textContent = "de 10";
+    stub.append(score, sm);
+
+    li.append(info, stub); ul.appendChild(li);
+  });
+}
+
+async function loadMovies(){
+  try { renderMovies(await request("/movies")); }
+  catch (err) { toast(err.message, true); }
+}
+
+$("btnAll").addEventListener("click", loadMovies);
+$("btnFind").addEventListener("click", async () => {
+  const id = $("findId").value;
+  if (!id) { toast("Escribe un ID entre 1 y 100", true); return; }
+  try { renderMovies([await request("/movies/" + encodeURIComponent(id))]); }
+  catch (err) { toast(err.message, true); }
+});
+
+/* ---------- Crear / editar ---------- */
+function resetForm(){
+  $("movieForm").reset(); $("movieId").value = "";
+  $("newId").disabled = false;
+  $("year").value = 2024; $("rating").value = 8;
+  $("formTitle").textContent = "Nueva película";
+  $("btnCancel").classList.add("hidden"); $("formError").textContent = "";
+}
+function startEdit(m){
+  $("movieId").value = m.id;
+  $("newId").value = m.id;   // se puede cambiar: el PUT enviará el nuevo ID
+  $("title").value = m.title; $("overview").value = m.overview;
+  $("year").value = m.year; $("rating").value = m.rating; $("category").value = m.category;
+  $("formTitle").textContent = "Editar película " + m.id;
+  $("btnCancel").classList.remove("hidden");
+  $("title").focus(); window.scrollTo({ top: 0, behavior: "smooth" });
+}
+$("btnCancel").addEventListener("click", resetForm);
+
+$("movieForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("formError").textContent = "";
+  const id = $("movieId").value;
+  const body = {
+    title: $("title").value.trim(), overview: $("overview").value.trim(),
+    year: parseInt($("year").value, 10), rating: parseFloat($("rating").value),
+    category: $("category").value.trim()
+  };
+  const newId = $("newId").value;
+  if (newId) body.id = parseInt(newId, 10);   // al crear: ID elegido; al editar: nuevo ID
+  const btn = $("btnSave"); btn.disabled = true;
+  try {
+    if (id) { await request("/movies/" + id, { method:"PUT", body }); toast("Película actualizada"); }
+    else    { await request("/movies",       { method:"POST", body }); toast("Película creada"); }
+    resetForm(); loadMovies();
+  } catch (err) { $("formError").textContent = err.message; }
+  finally { btn.disabled = false; }
+});
+
+/* ---------- Eliminar ---------- */
+async function removeMovie(m){
+  if (!confirm(`¿Eliminar “${m.title}”? Esta acción no se puede deshacer.`)) return;
+  try { await request("/movies/" + m.id, { method:"DELETE" }); toast("Película eliminada"); loadMovies(); }
+  catch (err) { toast(err.message, true); }
+}
+
+/* ---------- Arranque ---------- */
+(function init(){
+  state.api = store.get("api_url") || "http://127.0.0.1:4000";
+  $("apiUrl").value = state.api;
+  const saved = store.get("jwt");
+  if (saved) { state.token = saved; showApp(); }
+})();
+</script>
+</body>
+</html>

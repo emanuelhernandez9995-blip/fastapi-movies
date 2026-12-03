@@ -1,0 +1,16 @@
+# Entorno virtual
+vnv/
+venv/
+.venv/
+
+# Python
+__pycache__/
+*.pyc
+
+# Base de datos local (en la nube se crea sola al arrancar)
+*.sqlite
+*.db
+
+# Variables de entorno y editor
+.env
+.vscode/
